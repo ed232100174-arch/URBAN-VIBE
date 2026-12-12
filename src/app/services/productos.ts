@@ -73,20 +73,37 @@ export class ProductosService {
     return deleteDoc(docRef);
   }
 
-  async guardarPedido(pedido: Pedido): Promise<any> {
+  async guardarPedido(pedido: Pedido): Promise<string> {
     const colRef = collection(this.firestore, 'pedidos');
     const limpio = JSON.parse(JSON.stringify(pedido));
-    return addDoc(colRef, limpio);
+    const docRef = await addDoc(colRef, limpio);
+    return docRef.id;
   }
 
   async obtenerPedidosPorUsuario(correo: string): Promise<Pedido[]> {
     const colRef = collection(this.firestore, 'pedidos');
     const snapshot = await getDocs(colRef);
+    const correoLimpio = correo.trim().toLowerCase();
+
     return snapshot.docs
       .map(d => ({
         id: d.id,
         ...(d.data() as Pedido)
       }))
-      .filter(p => p.correoUsuario?.toLowerCase() === correo.toLowerCase());
+      .filter(p => (p.correoUsuario || '').trim().toLowerCase() === correoLimpio);
+  }
+
+  async obtenerTodosLosPedidos(): Promise<Pedido[]> {
+    const colRef = collection(this.firestore, 'pedidos');
+    const snapshot = await getDocs(colRef);
+    return snapshot.docs.map(d => ({
+      id: d.id,
+      ...(d.data() as Pedido)
+    }));
+  }
+
+  async actualizarEstadoPedido(id: string, nuevoEstado: string): Promise<void> {
+    const docRef = doc(this.firestore, `pedidos/${id}`);
+    return updateDoc(docRef, { estado: nuevoEstado });
   }
 }

@@ -15,9 +15,11 @@
       @if (esAdmin) {
         <button class="admin-pill" (click)="cambiarVista('admin')">⚡ ADMIN</button>
       }
-      <button class="icon-btn cart-badge" (click)="cambiarVista('carrito')">
-        🛒 @if (carrito.length) { <span class="badge">{{ carrito.length }}</span> }
-      </button>
+      @if (!esAdmin) {
+        <button class="icon-btn cart-badge" (click)="cambiarVista('carrito')">
+          🛒 @if (carrito.length) { <span class="badge">{{ carrito.length }}</span> }
+        </button>
+      }
       <button class="icon-btn" (click)="cambiarVista('login')">👤</button>
     </div>
   </header>
@@ -41,7 +43,7 @@
           }
 
           <button class="btn-secondary" style="margin-top: 16px;" (click)="cambiarVista('pedidos')">
-            📦 VER MIS PEDIDOS Y FAVORITOS
+            {{ esAdmin ? '📦 GESTIONAR PEDIDOS DE CLIENTES' : '📦 VER MIS PEDIDOS Y FAVORITOS' }}
           </button>
 
           <button class="btn-logout" (click)="cerrarSesion()">CERRAR SESIÓN</button>
@@ -139,9 +141,11 @@
                 <img [src]="p.imagenUrl" [alt]="p.nombre">
 
                 <!-- BOTÓN CORAZÓN FAVORITOS -->
-                <button type="button" class="fav-btn" (click)="toggleFavorito(p, $event)">
-                  {{ esFavorito(p) ? '❤️' : '🤍' }}
-                </button>
+                @if (!esAdmin) {
+                  <button type="button" class="fav-btn" (click)="toggleFavorito(p, $event)">
+                    {{ esFavorito(p) ? '❤️' : '🤍' }}
+                  </button>
+                }
 
                 @if (esAdmin) {
                   <div class="admin-actions">
@@ -160,7 +164,9 @@
                     <span class="old-price">${{ p.precioOriginal | number:'1.2-2' }}</span>
                   }
                 </div>
-                <button class="btn-add" (click)="agregarAlCarritoDirecto(p, $event)">« AGREGAR »</button>
+                @if (!esAdmin) {
+                  <button class="btn-add" (click)="agregarAlCarritoDirecto(p, $event)">« AGREGAR »</button>
+                }
               </div>
             </div>
           }
@@ -169,33 +175,39 @@
     </main>
   }
 
-  <!-- PANTALLA: MIS PEDIDOS Y PRENDAS FAVORITAS -->
+  <!-- PANTALLA: PEDIDOS (GESTIÓN ADMIN Y SEGUIMIENTO CLIENTE) -->
   @if (vistaActual === 'pedidos') {
     <section class="orders-screen">
-      <div class="tag-badge">MI ACTIVIDAD</div>
-      <h2>MIS PEDIDOS</h2>
-      <p class="subtitle">Revisa tus compras realizadas y tus prendas favoritas guardadas.</p>
+      <div class="tag-badge">{{ esAdmin ? 'PANEL DE LOGÍSTICA Y ENVÍOS' : 'MI ACTIVIDAD' }}</div>
+      <h2>{{ esAdmin ? 'GESTIÓN DE PEDIDOS' : 'MIS PEDIDOS' }}</h2>
+      <p class="subtitle">
+        {{ esAdmin
+          ? 'Revisa quién compró, hacia dónde va cada paquete y actualiza el estado del envío.'
+          : 'Revisa tus compras realizadas y tus prendas favoritas guardadas.' }}
+      </p>
 
-      <!-- PESTAÑAS INTERNAS -->
-      <div class="orders-tabs">
-        <button
-          type="button"
-          class="tab-btn"
-          [class.active]="subVistaPedidos === 'compras'"
-          (click)="subVistaPedidos = 'compras'">
-          📦 COMPRAS ({{ misPedidos.length }})
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          [class.active]="subVistaPedidos === 'favoritos'"
-          (click)="subVistaPedidos = 'favoritos'">
-          ❤️ FAVORITOS ({{ favoritos.length }})
-        </button>
-      </div>
+      <!-- PESTAÑAS INTERNAS (SOLO CLIENTES) -->
+      @if (!esAdmin) {
+        <div class="orders-tabs">
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="subVistaPedidos === 'compras'"
+            (click)="subVistaPedidos = 'compras'">
+            📦 COMPRAS ({{ misPedidos.length }})
+          </button>
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="subVistaPedidos === 'favoritos'"
+            (click)="subVistaPedidos = 'favoritos'">
+            ❤️ FAVORITOS ({{ favoritos.length }})
+          </button>
+        </div>
+      }
 
-      <!-- SUB-VISTA 1: COMPRAS REALIZADAS -->
-      @if (subVistaPedidos === 'compras') {
+      <!-- SUB-VISTA 1: COMPRAS REALIZADAS / GESTIÓN DE ÓRDENES -->
+      @if (subVistaPedidos === 'compras' || esAdmin) {
         @if (!usuarioAutenticado) {
           <div class="empty-state-box">
             <p>Inicia sesión para consultar el historial de tus pedidos.</p>
@@ -203,26 +215,51 @@
           </div>
         } @else if (misPedidos.length === 0) {
           <div class="empty-state-box">
-            <p>Aún no has realizado ninguna compra en Urban-Vibe.</p>
-            <button class="btn-primary" (click)="cambiarVista('catalogo')">EXPLORAR PRENDAS →</button>
+            <p>{{ esAdmin ? 'Aún no hay pedidos registrados por ningún cliente.' : 'Aún no has realizado ninguna compra en Urban-Vibe.' }}</p>
+            @if (!esAdmin) {
+              <button class="btn-primary" (click)="cambiarVista('catalogo')">EXPLORAR PRENDAS →</button>
+            }
           </div>
         } @else {
-          @for (ped of misPedidos; track ped.id || ped.fecha) {
+          @for (ped of misPedidos; track ped.id || $index) {
             <div class="order-card">
               <div class="order-header">
                 <span class="order-date">📅 {{ ped.fecha }}</span>
                 <span class="order-status">{{ ped.estado }}</span>
               </div>
-              <p class="order-address">📍 Entrega: {{ ped.direccion }}</p>
+
+              <!-- DATOS DEL CLIENTE Y DESTINO DE ENVÍO -->
+              <div class="order-shipping-box">
+                @if (esAdmin) {
+                  <p><strong>👤 Cliente:</strong> {{ ped.nombreDestinatario }} ({{ ped.correoUsuario }})</p>
+                  <p><strong>📞 Teléfono:</strong> {{ ped.telefono }}</p>
+                }
+                <p><strong>📍 Entrega en:</strong> {{ ped.direccion }}</p>
+              </div>
 
               <div class="order-items-list">
-                @for (item of ped.items; track item.producto.nombre + item.tallaSeleccionada) {
+                @for (item of ped.items; track $index) {
                   <div class="order-item-row">
                     <span>{{ item.cantidad }}x {{ item.producto.nombre }} <strong>({{ item.tallaSeleccionada }})</strong></span>
                     <span>${{ (item.producto.precio * item.cantidad) | number:'1.2-2' }}</span>
                   </div>
                 }
               </div>
+
+              <!-- CONTROL DE AVAL DE ENVÍO (EXCLUSIVO ADMIN) -->
+              @if (esAdmin) {
+                <div class="admin-status-control">
+                  <label><strong>🚚 Estado del envío (aval administrador):</strong></label>
+                  <select
+                    [value]="ped.estado"
+                    (change)="cambiarEstadoPedido(ped, $any($event.target).value)">
+                    <option value="En preparación">⏳ En preparación</option>
+                    <option value="Siendo empaquetado">📦 Siendo empaquetado</option>
+                    <option value="Ya va en camino">🚚 Ya va en camino</option>
+                    <option value="Entregado">✅ Entregado</option>
+                  </select>
+                </div>
+              }
 
               <div class="order-footer">
                 <span>TOTAL PAGADO</span>
@@ -233,8 +270,8 @@
         }
       }
 
-      <!-- SUB-VISTA 2: PRENDAS FAVORITAS -->
-      @if (subVistaPedidos === 'favoritos') {
+      <!-- SUB-VISTA 2: PRENDAS FAVORITAS (SOLO CLIENTES) -->
+      @if (!esAdmin && subVistaPedidos === 'favoritos') {
         @if (favoritos.length === 0) {
           <div class="empty-state-box">
             <p>Todavía no tienes prendas favoritas. Toca el ícono 🤍 en cualquier prenda para guardarla aquí.</p>
@@ -287,7 +324,7 @@
             </div>
 
             <div class="selector-group">
-              <label>SELECCIONA TU TALLA:</label>
+              <label>TALLAS DISPONIBLES:</label>
               <div class="tallas-buttons">
                 @for (talla of productoSeleccionado.tallas; track talla) {
                   <button [class.active]="tallaSeleccionadaModal === talla" (click)="tallaSeleccionadaModal = talla">
@@ -297,19 +334,21 @@
               </div>
             </div>
 
-            <div class="selector-group">
-              <label>CANTIDAD:</label>
-              <div class="quantity-controls">
-                <button (click)="cantidadModal = cantidadModal > 1 ? cantidadModal - 1 : 1">-</button>
-                <span>{{ cantidadModal }}</span>
-                <button (click)="cantidadModal = cantidadModal + 1">+</button>
+            @if (!esAdmin) {
+              <div class="selector-group">
+                <label>CANTIDAD:</label>
+                <div class="quantity-controls">
+                  <button (click)="cantidadModal = cantidadModal > 1 ? cantidadModal - 1 : 1">-</button>
+                  <span>{{ cantidadModal }}</span>
+                  <button (click)="cantidadModal = cantidadModal + 1">+</button>
+                </div>
               </div>
-            </div>
 
-            <button class="btn-primary" (click)="agregarModalAlCarrito()">AÑADIR AL CARRITO →</button>
-            <button type="button" class="btn-secondary" style="margin-top: 8px;" (click)="toggleFavorito(productoSeleccionado)">
-              {{ esFavorito(productoSeleccionado) ? '❤️ GUARDADO EN FAVORITOS' : '🤍 GUARDAR EN FAVORITOS' }}
-            </button>
+              <button class="btn-primary" (click)="agregarModalAlCarrito()">AÑADIR AL CARRITO →</button>
+              <button type="button" class="btn-secondary" style="margin-top: 8px;" (click)="toggleFavorito(productoSeleccionado)">
+                {{ esFavorito(productoSeleccionado) ? '❤️ GUARDADO EN FAVORITOS' : '🤍 GUARDAR EN FAVORITOS' }}
+              </button>
+            }
           </div>
         </div>
 
@@ -382,8 +421,8 @@
     </section>
   }
 
-  <!-- PANTALLA: CARRITO -->
-  @if (vistaActual === 'carrito') {
+  <!-- PANTALLA: CARRITO (SOLO CLIENTES) -->
+  @if (vistaActual === 'carrito' && !esAdmin) {
     <section class="cart-screen">
       <h2>TU CARRITO</h2>
       <p class="sub-header">Bolsa de compra ({{ carrito.length }} artículos)</p>
@@ -421,8 +460,8 @@
     </section>
   }
 
-  <!-- PANTALLA: CHECKOUT -->
-  @if (vistaActual === 'checkout') {
+  <!-- PANTALLA: CHECKOUT (SOLO CLIENTES) -->
+  @if (vistaActual === 'checkout' && !esAdmin) {
     <section class="checkout-screen">
       <h2>FINALIZAR COMPRA</h2>
       <p class="subtitle">Confirma la información de entrega y pago.</p>
@@ -558,8 +597,10 @@
   <!-- BARRA DE NAVEGACIÓN INFERIOR -->
   <nav class="bottom-nav">
     <button (click)="cambiarVista('catalogo')">🏠<br>INICIO</button>
-    <button (click)="cambiarVista('pedidos')">📦<br>MIS PEDIDOS</button>
-    <button (click)="cambiarVista('carrito')">🛒<br>CARRITO</button>
+    <button (click)="cambiarVista('pedidos')">📦<br>{{ esAdmin ? 'PEDIDOS' : 'MIS PEDIDOS' }}</button>
+    @if (!esAdmin) {
+      <button (click)="cambiarVista('carrito')">🛒<br>CARRITO</button>
+    }
     <button (click)="cambiarVista('login')">👤<br>MI CUENTA</button>
   </nav>
 

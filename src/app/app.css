@@ -355,7 +355,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .order-date {
   font-size: 12px;
@@ -370,10 +370,18 @@
   padding: 3px 8px;
   border-radius: 12px;
 }
-.order-address {
+.order-shipping-box {
+  background: #ffffff;
+  border-left: 3px solid #0d0d0d;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin: 8px 0 10px 0;
   font-size: 11px;
-  color: #666;
-  margin-bottom: 10px;
+  line-height: 1.5;
+}
+.order-shipping-box p {
+  margin: 2px 0;
+  color: #222;
 }
 .order-items-list {
   border-top: 1px solid #e5e5e5;
@@ -385,6 +393,25 @@
   font-size: 12px;
   padding: 4px 0;
   color: #333;
+}
+.admin-status-control {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #ccc;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  color: #111;
+}
+.admin-status-control select {
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1.5px solid #0d0d0d;
+  background: #fff;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
 }
 .order-footer {
   display: flex;

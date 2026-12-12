@@ -134,15 +134,38 @@ export class App implements OnInit {
       this.misPedidos = [];
       return;
     }
+
     try {
-      this.misPedidos = await this.productosService.obtenerPedidosPorUsuario(this.usuarioActivo.correo);
+      if (this.esAdmin) {
+        this.misPedidos = await this.productosService.obtenerTodosLosPedidos();
+        this.subVistaPedidos = 'compras';
+      } else {
+        this.misPedidos = await this.productosService.obtenerPedidosPorUsuario(this.usuarioActivo.correo);
+      }
       this.cdr.detectChanges();
     } catch (error) {
       console.error('Error al cargar pedidos desde Firebase:', error);
     }
   }
 
+  async cambiarEstadoPedido(pedido: Pedido, nuevoEstado: string) {
+    if (!pedido.id) return;
+
+    try {
+      await this.productosService.actualizarEstadoPedido(pedido.id, nuevoEstado);
+      pedido.estado = nuevoEstado;
+      this.cdr.detectChanges();
+    } catch (error) {
+      console.error('Error al actualizar estado del pedido:', error);
+      alert('No se pudo actualizar el estado en Firebase. Revisa tu conexión o permisos.');
+    }
+  }
+
   cambiarVista(vista: Vista) {
+    if (this.esAdmin && (vista === 'carrito' || vista === 'checkout')) {
+      vista = 'pedidos';
+    }
+
     this.vistaActual = vista;
     this.mensajeErrorAuth = '';
     this.mensajeExitoAuth = '';
@@ -221,7 +244,7 @@ export class App implements OnInit {
   }
 
   agregarModalAlCarrito() {
-    if (!this.productoSeleccionado) return;
+    if (!this.productoSeleccionado || this.esAdmin) return;
 
     const itemExistente = this.carrito.find(
       item => item.producto.id === this.productoSeleccionado?.id && item.tallaSeleccionada === this.tallaSeleccionadaModal
@@ -301,6 +324,7 @@ export class App implements OnInit {
       if (this.claveIngresada === 'admin123' || this.claveIngresada === '123456') {
         this.usuarioAutenticado = true;
         this.esAdmin = true;
+        this.carrito = [];
         this.usuarioActivo = {
           nombre: 'Administrador',
           correo: correo,
@@ -315,7 +339,7 @@ export class App implements OnInit {
         }));
 
         await this.cargarPedidos();
-        this.cambiarVista('catalogo');
+        this.cambiarVista('pedidos');
         return;
       } else {
         this.mensajeErrorAuth = 'La contraseña de administrador es incorrecta.';
@@ -356,6 +380,7 @@ export class App implements OnInit {
     this.esAdmin = false;
     this.usuarioActivo = null;
     this.misPedidos = [];
+    this.carrito = [];
 
     localStorage.removeItem('urbanvibe_sesion');
 
@@ -375,6 +400,8 @@ export class App implements OnInit {
 
   agregarAlCarritoDirecto(producto: Producto, event: Event) {
     event.stopPropagation();
+    if (this.esAdmin) return;
+
     const talla = (producto.tallas && producto.tallas.length > 0) ? producto.tallas[0] : 'M';
     const itemExistente = this.carrito.find(
       item => item.producto.id === producto.id && item.tallaSeleccionada === talla
@@ -443,29 +470,37 @@ export class App implements OnInit {
       return;
     }
 
-    if (this.usuarioActivo) {
-      const nuevoPedido: Pedido = {
-        correoUsuario: this.usuarioActivo.correo,
-        nombreDestinatario: this.datosEnvio.nombre,
-        direccion: this.datosEnvio.direccion,
-        telefono: this.datosEnvio.telefono,
-        items: JSON.parse(JSON.stringify(this.carrito)),
-        total: this.obtenerTotal(),
-        fecha: new Date().toLocaleDateString('es-SV'),
-        estado: 'En preparación'
-      };
-
-      try {
-        await this.productosService.guardarPedido(nuevoPedido);
-        await this.cargarPedidos();
-      } catch (error) {
-        console.error('Error al guardar el pedido en Firebase:', error);
-      }
+    if (!this.usuarioActivo) {
+      alert('Debes iniciar sesión para registrar tu pedido.');
+      this.cambiarVista('login');
+      return;
     }
 
-    this.mostrarModalExito = true;
-    this.datosTarjeta = { titular: '', numero: '', cvv: '', mes: '', anio: '', guardar: false };
-    this.carrito = [];
+    const nuevoPedido: Pedido = {
+      correoUsuario: this.usuarioActivo.correo.trim().toLowerCase(),
+      nombreDestinatario: this.datosEnvio.nombre.trim(),
+      direccion: this.datosEnvio.direccion.trim(),
+      telefono: this.datosEnvio.telefono.trim(),
+      items: JSON.parse(JSON.stringify(this.carrito)),
+      total: this.obtenerTotal(),
+      fecha: new Date().toLocaleDateString('es-SV'),
+      estado: 'En preparación'
+    };
+
+    try {
+      const idGenerado = await this.productosService.guardarPedido(nuevoPedido);
+      nuevoPedido.id = idGenerado;
+      this.misPedidos = [nuevoPedido, ...this.misPedidos];
+      await this.cargarPedidos();
+
+      this.mostrarModalExito = true;
+      this.datosTarjeta = { titular: '', numero: '', cvv: '', mes: '', anio: '', guardar: false };
+      this.carrito = [];
+      this.cdr.detectChanges();
+    } catch (error) {
+      console.error('Error al guardar el pedido en Firebase:', error);
+      alert('Error al guardar el pedido en Firebase. Verifica las reglas de Firestore o tu conexión.');
+    }
   }
 
   cerrarModalExito(): void {
